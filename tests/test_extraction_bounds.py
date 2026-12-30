@@ -6,9 +6,10 @@ from io import BytesIO
 from Components.GeneralInfo import extract_serial_data
 
 
-def sample_pdf(media_box="0 0 200 120", crop_box=None):
+def sample_pdf(media_box="0 0 200 120", crop_box=None, text=None):
     """Construct a one-page, text-only PDF without a PDF writer dependency."""
-    text = b"BT /F1 10 Tf 10 60 Td (OUTSIDE) Tj 140 0 Td (KEY 42) Tj ET"
+    if text is None:
+        text = b"BT /F1 10 Tf 10 60 Td (OUTSIDE) Tj 140 0 Td (KEY 42) Tj ET"
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -55,3 +56,18 @@ class ExtractionBoundsTest(unittest.TestCase):
             with self.subTest(move=move, margin=margin):
                 text = extract_serial_data(sample_pdf(), start_keyword="KEY", left_move=move, horiz_margin=margin)
                 self.assertEqual(text, "No text found in the specified area")
+
+    def test_clipped_blank_strip_does_not_return_full_page_text(self):
+        # The intersection is nonempty, but x=190..200 contains no text.
+        text = extract_serial_data(sample_pdf(), start_keyword="KEY", left_move=-40, horiz_margin=100)
+        self.assertEqual(text, "No text found in the specified area")
+
+    def test_end_keyword_below_page_is_not_restored_after_clipping(self):
+        pdf = sample_pdf(text=b"BT /F1 10 Tf 150 60 Td (KEY 42) Tj 0 -80 Td (STOP) Tj ET")
+        text = extract_serial_data(pdf, start_keyword="KEY", end_keyword="STOP", horiz_margin=50)
+        self.assertEqual(text, "KEY 42")
+
+    def test_in_bounds_crop_keeps_keyword_fallback(self):
+        # This crop only includes KEY. The existing fallback finds 42 to its right.
+        text = extract_serial_data(sample_pdf(), start_keyword="KEY", end_keyword="42", horiz_margin=21)
+        self.assertEqual(text, "KEY 42")

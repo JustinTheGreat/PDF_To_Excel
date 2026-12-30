@@ -152,6 +152,7 @@ def extract_serial_data(
             # Normalize reversed margins before clipping to the page's actual origin and extent.
             left, right = sorted((left, right))
             top, bottom = sorted((top, bottom))
+            requested_bbox = (left, top, right, bottom)
             left = max(left, page_left)
             top = max(top, page_top)
             right = min(right, page_right)
@@ -167,8 +168,8 @@ def extract_serial_data(
             # Extract text from the cropped area
             extracted_text = cropped_page.extract_text()
             
-            # If no text was extracted or end_keyword wasn't found, try a different approach
-            if (not extracted_text or (end_keyword and end_keyword not in extracted_text)):
+            # A full-page fallback can restore text outside a clipped region.
+            if bbox == requested_bbox and (not extracted_text or (end_keyword and end_keyword not in extracted_text)):
                 # Try extracting the whole page text and filtering
                 full_text = page.extract_text()
                 
