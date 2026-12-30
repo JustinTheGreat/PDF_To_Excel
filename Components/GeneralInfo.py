@@ -134,6 +134,7 @@ def extract_serial_data(
                 end_pos = find_nth_occurrence_position(words, end_keyword, end_keyword_occurrence)
             
             # Define the initial bounding box
+            page_left, page_top, page_right, page_bottom = page.bbox
             left = start_pos['x0'] - left_move  # Apply left_move here
             right = left + horiz_margin
             top = start_pos['y0']
@@ -146,21 +147,19 @@ def extract_serial_data(
                 bottom = end_pos['y1'] + 5  # Add small margin
             else:
                 # Use the bottom of the page if no end keyword is provided
-                bottom = page.height
-            
-            # Ensure left doesn't go negative
-            left = max(0, left)
-            
-            # Check for negative dimensions and fix if needed
-            if bottom < top:
-                # Swap top and bottom to ensure positive height
-                top, bottom = bottom, top
-            
-            if right < left:
-                # Swap left and right to ensure positive width
-                left, right = right, left
-            
-            # Create the corrected bounding box
+                bottom = page_bottom
+
+            # Normalize reversed margins before clipping to the page's actual origin and extent.
+            left, right = sorted((left, right))
+            top, bottom = sorted((top, bottom))
+            requested_bbox = (left, top, right, bottom)
+            left = max(left, page_left)
+            top = max(top, page_top)
+            right = min(right, page_right)
+            bottom = min(bottom, page_bottom)
+            if left >= right or top >= bottom:
+                return "No text found in the specified area"
+
             bbox = (left, top, right, bottom)
             
             # Crop the page to our bounding box
@@ -169,8 +168,8 @@ def extract_serial_data(
             # Extract text from the cropped area
             extracted_text = cropped_page.extract_text()
             
-            # If no text was extracted or end_keyword wasn't found, try a different approach
-            if (not extracted_text or (end_keyword and end_keyword not in extracted_text)):
+            # A full-page fallback can restore text outside a clipped region.
+            if bbox == requested_bbox and (not extracted_text or (end_keyword and end_keyword not in extracted_text)):
                 # Try extracting the whole page text and filtering
                 full_text = page.extract_text()
                 
